@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Indicadores Afore Coppel</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .metric-card { transition: all 0.3s ease; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .row-hover:hover { background-color: #f8fafc; cursor: default; }
+        @media print { .no-print { display: none !important; } }
+        .text-meta-success { color: #10b981; } /* Emerald 500 */
+        .text-meta-fail { color: #ef4444; }    /* Red 500 */
+        .bg-meta-success { background-color: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+        .bg-meta-fail { background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    </style>
+</head>
+<body class="p-4 md:p-8 text-slate-800">
+    <div id="capture-area" class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">Indicadores Afore Coppel</h1>
+                <div class="flex items-center gap-4 mt-2">
+                    <p class="text-slate-500 font-medium">Metas:</p>
+                    <span class="text-[10px] font-bold px-2 py-0.5 bg-slate-100 rounded border border-slate-200">NPS: 88%</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 bg-slate-100 rounded border border-slate-200">AMA: 93%</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 bg-slate-100 rounded border border-slate-200">TCR: 95%</span>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 no-print">
+                <div id="exportButtons" class="hidden flex gap-2">
+                    <button onclick="exportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                        Excel
+                    </button>
+                    <button onclick="exportToPDF()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"></path></svg>
+                        PDF
+                    </button>
+                </div>
+                <input type="file" id="csvFile" accept=".csv" class="hidden">
+                <button onclick="document.getElementById('csvFile').click()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                    Cargar CSV
+                </button>
+            </div>
+        </div>
+
+        <!-- Alerta de Error -->
+        <div id="errorBox" class="hidden mb-6 p-4 bg-rose-50 border border-rose-100 text-rose-700 rounded-xl flex items-center gap-3 no-print">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+            <span id="errorMessage" class="font-medium"></span>
+        </div>
+
+        <!-- Global Cards -->
+        <div id="globalStats" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 hidden">
+            <!-- NPS -->
+            <div class="metric-card bg-white p-6 rounded-2xl shadow-sm border-b-4 border-blue-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">NPS Global</p>
+                <h2 id="globalNps" class="text-4xl font-black mt-2">--%</h2>
+                <div class="mt-4 pt-3 border-t border-slate-50">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase">Fórmula:</span>
+                        <span class="text-[10px] text-slate-400">Meta: 88.0%</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 italic leading-tight">
+                        (% Promotores 9-10) - (% Detractores 0-6)
+                    </p>
+                </div>
+            </div>
+            <!-- Amabilidad -->
+            <div class="metric-card bg-white p-6 rounded-2xl shadow-sm border-b-4 border-emerald-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Amabilidad Global</p>
+                <h2 id="globalAmabilidad" class="text-4xl font-black mt-2">--%</h2>
+                <div class="mt-4 pt-3 border-t border-slate-50">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase">Fórmula:</span>
+                        <span class="text-[10px] text-slate-400">Meta: 93.0%</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 italic leading-tight">
+                        (Total Promotores 9-10) / (Total Encuestas)
+                    </p>
+                </div>
+            </div>
+            <!-- TCR -->
+            <div class="metric-card bg-white p-6 rounded-2xl shadow-sm border-b-4 border-orange-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">TCR Global</p>
+                <h2 id="globalTcr" class="text-4xl font-black mt-2">--%</h2>
+                <div class="mt-4 pt-3 border-t border-slate-50">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase">Fórmula:</span>
+                        <span class="text-[10px] text-slate-400">Meta: 95.0%</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 italic leading-tight">
+                        (Total Valor 1) / (Total Encuestas)
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Container -->
+        <div class="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 overflow-hidden">
+            <div class="p-6 border-b border-slate-50 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="flex flex-col">
+                        <h3 class="text-xl font-bold text-slate-800 tracking-tight">Resultados por Gestión</h3>
+                        <div class="flex items-center gap-2 mt-1">
+                            <span id="badgeCount" class="hidden bg-indigo-50 text-indigo-600 text-[10px] font-black px-2 py-0.5 rounded-md border border-indigo-100 uppercase tracking-wider"></span>
+                            <span id="totalEncuestasBadge" class="hidden bg-slate-100 text-slate-600 text-[10px] font-black px-2 py-0.5 rounded-md border border-slate-200 uppercase tracking-wider"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="relative w-full md:w-96 no-print">
+                    <input type="text" id="searchInput" placeholder="Filtrar por nombre de gestión..." class="w-full pl-5 pr-4 py-3 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500 transition-all text-slate-700 placeholder:text-slate-400">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto custom-scrollbar">
+                <table id="resultsTable" class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-400 text-[10px] uppercase font-black tracking-widest">
+                            <th class="px-8 py-5">Fin de Gestión</th>
+                            <th class="px-6 py-5 text-center">Encuestas (n)</th>
+                            <th class="px-6 py-5 text-center">% NPS</th>
+                            <th class="px-6 py-5 text-center">% Amabilidad</th>
+                            <th class="px-6 py-5 text-center">% TCR</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-50 text-slate-700 font-medium">
+                        <tr>
+                            <td colspan="5" class="px-8 py-24 text-center">
+                                <div class="opacity-40 flex flex-col items-center">
+                                    <svg class="w-16 h-16 mb-4 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                                    <p class="text-xl font-bold text-slate-400">Carga el archivo para procesar los datos</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const METAS = { nps: 88, amabilidad: 93, tcr: 95 };
+        let summaryData = [];
+        let totalGlobalEncuestas = 0;
+
+        document.getElementById('csvFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            Papa.parse(file, {
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                transformHeader: h => h.trim().replace(/^[\uFEFF\s]+/, '').replace(/\s+/g, ' '),
+                complete: function(results) {
+                    if (results.data.length > 0) {
+                        processData(results.data);
+                        document.getElementById('exportButtons').classList.remove('hidden');
+                    } else {
+                        showError("El archivo parece estar vacío.");
+                    }
+                },
+                error: function(err) {
+                    showError("Error al leer el archivo CSV.");
+                }
+            });
+        });
+
+        function showError(msg) {
+            const box = document.getElementById('errorBox');
+            document.getElementById('errorMessage').textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        function processData(data) {
+            document.getElementById('errorBox').classList.add('hidden');
+            const groups = {};
+            let gT = 0, gNP = 0, gND = 0, gAP = 0, gTP = 0;
+
+            const firstRow = data[0];
+            const colNPS = Object.keys(firstRow).find(k => k.toUpperCase() === 'NPS');
+            const colAma = Object.keys(firstRow).find(k => k.toUpperCase().includes('AMABILIDAD'));
+            const colTCR = Object.keys(firstRow).find(k => k.toUpperCase() === 'TCR');
+            const colGest = Object.keys(firstRow).find(k => k.toUpperCase().includes('FIN') && k.toUpperCase().includes('GESTI'));
+
+            if (!colGest || !colNPS) {
+                showError("No se encontró la columna 'Fin de Gestión' o 'NPS' en el archivo.");
+                return;
+            }
+
+            data.forEach(row => {
+                const nombreGest = row[colGest] || 'SIN ESPECIFICAR';
+                const valNps = row[colNPS];
+                const valAma = row[colAma];
+                const valTcr = row[colTCR];
+
+                if (!groups[nombreGest]) {
+                    groups[nombreGest] = { name: nombreGest, total: 0, npsP: 0, npsD: 0, amaP: 0, tcrP: 0 };
+                }
+
+                const g = groups[nombreGest];
+                g.total++;
+                gT++;
+
+                if (valNps >= 9) { g.npsP++; gNP++; }
+                else if (valNps <= 6 && valNps !== null && valNps !== "") { g.npsD++; gND++; }
+                if (valAma >= 9) { g.amaP++; gAP++; }
+                if (valTcr == 1) { g.tcrP++; gTP++; }
+            });
+
+            totalGlobalEncuestas = gT;
+
+            summaryData = Object.values(groups).map(g => ({
+                name: g.name,
+                total: g.total,
+                nps: parseFloat((((g.npsP - g.npsD) / g.total) * 100).toFixed(1)),
+                amabilidad: parseFloat(((g.amaP / g.total) * 100).toFixed(1)),
+                tcr: parseFloat(((g.tcrP / g.total) * 100).toFixed(1))
+            })).sort((a, b) => b.total - a.total);
+
+            const globalNpsVal = parseFloat((((gNP - gND) / gT) * 100).toFixed(1));
+            const globalAmaVal = parseFloat(((gAP / gT) * 100).toFixed(1));
+            const globalTcrVal = parseFloat(((gTP / gT) * 100).toFixed(1));
+
+            updateGlobalMetric('globalNps', globalNpsVal, METAS.nps);
+            updateGlobalMetric('globalAmabilidad', globalAmaVal, METAS.amabilidad);
+            updateGlobalMetric('globalTcr', globalTcrVal, METAS.tcr);
+
+            document.getElementById('globalStats').classList.remove('hidden');
+            renderTable(summaryData);
+        }
+
+        function updateGlobalMetric(id, value, meta) {
+            const el = document.getElementById(id);
+            el.textContent = `${value}%`;
+            el.classList.remove('text-meta-success', 'text-meta-fail');
+            el.classList.add(value >= meta ? 'text-meta-success' : 'text-meta-fail');
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            const badgeCount = document.getElementById('badgeCount');
+            const totalBadge = document.getElementById('totalEncuestasBadge');
+            tbody.innerHTML = '';
+            
+            badgeCount.textContent = `${data.length} GESTIONES`;
+            badgeCount.classList.remove('hidden');
+            totalBadge.textContent = `TOTAL ENCUESTAS: ${totalGlobalEncuestas}`;
+            totalBadge.classList.remove('hidden');
+
+            data.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "row-hover border-b border-slate-50 transition-colors";
+                
+                const npsClass = item.nps >= METAS.nps ? 'text-meta-success' : 'text-meta-fail';
+                const amaClass = item.amabilidad >= METAS.amabilidad ? 'bg-meta-success' : 'bg-meta-fail';
+                const tcrClass = item.tcr >= METAS.tcr ? 'bg-meta-success' : 'bg-meta-fail';
+
+                tr.innerHTML = `
+                    <td class="px-8 py-5 text-sm font-bold text-slate-700 uppercase tracking-tight max-w-xs truncate" title="${item.name}">${item.name}</td>
+                    <td class="px-6 py-5 text-center text-slate-500 font-bold">${item.total}</td>
+                    <td class="px-6 py-5 text-center font-black ${npsClass}">${item.nps}%</td>
+                    <td class="px-6 py-5 text-center">
+                        <span class="px-3 py-1 rounded-lg text-[11px] font-black ${amaClass}">${item.amabilidad}%</span>
+                    </td>
+                    <td class="px-6 py-5 text-center">
+                        <span class="px-3 py-1 rounded-lg text-[11px] font-black ${tcrClass}">${item.tcr}%</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function exportToExcel() {
+            const dataToExport = summaryData.map(item => ({
+                'Fin de Gestión': item.name,
+                'Encuestas (n)': item.total,
+                '% NPS': item.nps + '%',
+                '% Amabilidad': item.amabilidad + '%',
+                '% TCR': item.tcr + '%'
+            }));
+            const ws = XLSX.utils.json_to_sheet(dataToExport);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Resultados");
+            XLSX.writeFile(wb, "Indicadores_Afore_Coppel.xlsx");
+        }
+
+        function exportToPDF() {
+            const element = document.getElementById('capture-area');
+            const opt = {
+                margin: 5,
+                filename: 'Reporte_Indicadores_Afore.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+        }
+
+        document.getElementById('searchInput').addEventListener('input', e => {
+            const term = e.target.value.toLowerCase();
+            const filtered = summaryData.filter(i => i.name.toLowerCase().includes(term));
+            renderTable(filtered);
+        });
+    </script>
+</body>
+</html>
